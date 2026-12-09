@@ -85,6 +85,10 @@ export class CatalogueComponent {
     Array.from({ length: this.totalPages() }, (_, index) => index + 1)
   );
 
+  protected loadErrorMessage(): string {
+    return this.productService.describeError(this.products.error());
+  }
+
   protected updateSearch(event: Event): void {
     const target = event.target;
     if (target instanceof HTMLInputElement) {
