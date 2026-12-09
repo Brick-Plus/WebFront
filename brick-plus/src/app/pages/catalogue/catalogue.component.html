@@ -60,86 +60,95 @@
             <input
               type="checkbox"
               [checked]="availableOnly()"
-              [disabled]="!hasAvailabilityData()"
               (change)="updateAvailability($event)"
             />
             <span>N’afficher que les produits actuellement disponibles</span>
           </label>
-          <p class="filter-note">
-            Les placeholders ne peuvent pas être filtrés tant que leurs informations ne sont pas renseignées.
-          </p>
+          <p class="filter-note">Les filtres sont appliqués par l’API.</p>
         </div>
       </details>
     </div>
 
-    <div class="product-grid" aria-live="polite">
-      @for (product of visibleProducts(); track product.id) {
-        <article class="product-card">
-          <div class="card-heading">
-            <h2>{{ product.title }}</h2>
+    @if (products.isLoading()) {
+      <p class="catalogue-status" role="status">Chargement des produits…</p>
+    } @else if (products.error()) {
+      <p class="catalogue-status error" role="alert">
+        Impossible de charger les produits. Vérifiez que l’API est disponible, puis réessayez.
+      </p>
+    } @else {
+      <div class="product-grid" aria-live="polite">
+        @for (product of productItems(); track product.id) {
+          <article class="product-card">
+            <div class="card-heading">
+              <h2>{{ product.name }}</h2>
+              <button
+                class="favorite-button"
+                type="button"
+                [class.is-favorite]="isFavorite(product.id)"
+                [attr.aria-pressed]="isFavorite(product.id)"
+                [attr.aria-label]="isFavorite(product.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'"
+                (click)="toggleFavorite(product.id)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M20.8 8.7c0 4.1-8.8 10-8.8 10S3.2 12.8 3.2 8.7A4.5 4.5 0 0 1 12 6.5a4.5 4.5 0 0 1 8.8 2.2Z"
+                  ></path>
+                </svg>
+              </button>
+            </div>
+
+            <div class="product-image">
+              <img [src]="imageFor(product)" [alt]="product.name" />
+            </div>
+
+            @if (product.description) {
+              <p class="product-description">{{ product.description }}</p>
+            }
+            <p class="product-price">
+              <strong>{{ formatPrice(product.price, product.currency) }}</strong> TTC
+            </p>
+
             <button
-              class="favorite-button"
+              class="cart-button"
               type="button"
-              [class.is-favorite]="isFavorite(product.id)"
-              [attr.aria-pressed]="isFavorite(product.id)"
-              [attr.aria-label]="isFavorite(product.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'"
-              (click)="toggleFavorite(product.id)"
+              [attr.aria-pressed]="isInCart(product.id)"
+              (click)="toggleCart(product.id)"
             >
+              <span>{{ isInCart(product.id) ? 'Pas encore implémenté' : 'Ajouter au panier' }}</span>
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M20.8 8.7c0 4.1-8.8 10-8.8 10S3.2 12.8 3.2 8.7A4.5 4.5 0 0 1 12 6.5a4.5 4.5 0 0 1 8.8 2.2Z"
-                ></path>
+                <path d="M5 8h14l1 12H4L5 8Z"></path>
+                <path d="M9 8V6a3 3 0 0 1 6 0v2"></path>
               </svg>
             </button>
-          </div>
+          </article>
+        } @empty {
+          <p class="empty-state">Aucun produit ne correspond à votre recherche.</p>
+        }
+      </div>
 
-          <div class="product-image">
-            <img src="/assets/images/catalogue-placeholder.svg" alt="Visuel provisoire" />
-          </div>
-
-          <p class="product-description">{{ product.description }}</p>
-          <p class="product-price"><strong>Prix € - Prix €</strong> TTC</p>
-
+      <nav class="pagination" aria-label="Pagination du catalogue">
+        <button type="button" [disabled]="currentPage() === 1" (click)="setPage(currentPage() - 1)">
+          Précédent
+        </button>
+        @for (page of pageNumbers(); track page) {
           <button
-            class="cart-button"
             type="button"
-            [attr.aria-pressed]="isInCart(product.id)"
-            (click)="toggleCart(product.id)"
+            [class.is-current]="currentPage() === page"
+            [attr.aria-current]="currentPage() === page ? 'page' : null"
+            [attr.aria-label]="'Page ' + page"
+            (click)="setPage(page)"
           >
-            <span>{{ isInCart(product.id) ? 'Pas encore implémenté' : 'Ajouter au panier' }}</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 8h14l1 12H4L5 8Z"></path>
-              <path d="M9 8V6a3 3 0 0 1 6 0v2"></path>
-            </svg>
+            {{ page }}
           </button>
-        </article>
-      } @empty {
-        <p class="empty-state">Placeholders provisoires en attendant l'implémentation réelle.</p>
-      }
-    </div>
-
-    <nav class="pagination" aria-label="Pagination du catalogue">
-      <button type="button" [disabled]="currentPage() === 1" (click)="setPage(currentPage() - 1)">
-        Précédent
-      </button>
-      @for (page of pageNumbers(); track page) {
+        }
         <button
           type="button"
-          [class.is-current]="currentPage() === page"
-          [attr.aria-current]="currentPage() === page ? 'page' : null"
-          [attr.aria-label]="'Page ' + page"
-          (click)="setPage(page)"
+          [disabled]="currentPage() === totalPages()"
+          (click)="setPage(currentPage() + 1)"
         >
-          {{ page }}
+          Suivant
         </button>
-      }
-      <button
-        type="button"
-        [disabled]="currentPage() === totalPages()"
-        (click)="setPage(currentPage() + 1)"
-      >
-        Suivant
-      </button>
-    </nav>
+      </nav>
+    }
   </div>
 </section>

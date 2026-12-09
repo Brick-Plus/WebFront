@@ -291,6 +291,16 @@ h1 {
   text-align: center;
 }
 
+.catalogue-status {
+  margin: 40px 0;
+  color: #515652;
+  text-align: center;
+}
+
+.catalogue-status.error {
+  color: #a32626;
+}
+
 .pagination {
   display: flex;
   flex-wrap: wrap;
