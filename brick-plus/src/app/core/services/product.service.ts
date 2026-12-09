@@ -1,6 +1,6 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Injectable } from '@angular/core';
+import axios from 'axios';
+import { from, Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export type ProductSort =
@@ -64,17 +64,13 @@ export interface ProductListParams {
 
 @Injectable({ providedIn: 'root' })
 export class ProductService {
-  private readonly http = inject(HttpClient);
+  private readonly http = axios.create({ baseURL: environment.apiUrl });
 
-  list(filters: ProductListParams = {}): Observable<ProductListResponse> {
-    let params = new HttpParams();
-
-    for (const [key, value] of Object.entries(filters)) {
-      if (value !== undefined && value !== '') {
-        params = params.set(key, String(value));
-      }
-    }
-
-    return this.http.get<ProductListResponse>(`${environment.apiUrl}/products`, { params });
+  list(filters: ProductListParams = {}, signal?: AbortSignal): Observable<ProductListResponse> {
+    return from(
+      this.http
+        .get<ProductListResponse>('/products', { params: filters, signal })
+        .then((response) => response.data)
+    );
   }
 }

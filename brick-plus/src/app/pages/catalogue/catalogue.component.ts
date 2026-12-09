@@ -67,7 +67,7 @@ export class CatalogueComponent {
         limit: this.pageSize
       };
     },
-    stream: ({ params }) => this.productService.list(params)
+    stream: ({ params, abortSignal }) => this.productService.list(params, abortSignal)
   });
 
   protected readonly productItems = computed(() =>
