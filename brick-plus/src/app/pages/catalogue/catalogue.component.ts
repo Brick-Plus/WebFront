@@ -1,23 +1,14 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import {
+  ProductService,
+  type Product,
+  type ProductListParams,
+  type ProductListResponse,
+  type ProductSort
+} from '../../core/services/product.service';
 
-type SortCriterion = 'popularity' | 'releaseDate' | 'averageReviews' | 'price';
-type FilterCriterion = 'legoType' | 'setCondition' | 'range' | 'subTheme' | 'figureCondition';
-
-interface PlaceholderProduct {
-  id: number;
-  title: string;
-  description: string;
-  popularity?: number;
-  releaseDate?: string;
-  averageReviews?: number;
-  price?: number;
-  legoType?: string;
-  setCondition?: string;
-  range?: string;
-  subTheme?: string;
-  figureCondition?: string;
-  available?: boolean;
-}
+type FilterCriterion = 'legoType' | 'condition' | 'categoryId' | 'subtheme' | 'figureCondition';
 
 @Component({
   selector: 'app-catalogue',
@@ -26,88 +17,73 @@ interface PlaceholderProduct {
   styleUrl: './catalogue.component.scss'
 })
 export class CatalogueComponent {
+  private readonly productService = inject(ProductService);
   protected readonly searchTerm = signal('');
-  protected readonly sortCriterion = signal<SortCriterion | ''>('');
+  protected readonly sortCriterion = signal<ProductSort>('-popularity');
   protected readonly selectedFilters = signal<Record<FilterCriterion, string>>({
     legoType: '',
-    setCondition: '',
-    range: '',
-    subTheme: '',
+    condition: '',
+    categoryId: '',
+    subtheme: '',
     figureCondition: ''
   });
   protected readonly availableOnly = signal(false);
   protected readonly currentPage = signal(1);
   protected readonly pageSize = 8;
-  protected readonly favoriteIds = signal<number[]>([]);
-  protected readonly cartIds = signal<number[]>([]);
+  protected readonly favoriteIds = signal<string[]>([]);
+  protected readonly cartIds = signal<string[]>([]);
+  protected readonly placeholderImage = '/assets/images/catalogue-placeholder.svg';
 
-  protected readonly sortCriteria: { key: SortCriterion; label: string }[] = [
-    { key: 'popularity', label: 'Popularité' },
-    { key: 'releaseDate', label: 'Date de sortie' },
-    { key: 'averageReviews', label: 'Avis moyens' },
-    { key: 'price', label: 'Prix' }
+  protected readonly sortCriteria: { key: ProductSort; label: string }[] = [
+    { key: '-popularity', label: 'Popularité' },
+    { key: '-releaseDate', label: 'Date de sortie' },
+    { key: '-rating', label: 'Avis moyens' },
+    { key: 'price', label: 'Prix croissant' },
+    { key: '-price', label: 'Prix décroissant' }
   ];
 
   protected readonly filterCriteria: { key: FilterCriterion; label: string }[] = [
     { key: 'legoType', label: 'Type de LEGO' },
-    { key: 'setCondition', label: 'État du set' },
-    { key: 'range', label: 'Gamme' },
-    { key: 'subTheme', label: 'Sous-thème' },
+    { key: 'condition', label: 'État du set' },
+    { key: 'categoryId', label: 'Gamme' },
+    { key: 'subtheme', label: 'Sous-thème' },
     { key: 'figureCondition', label: 'État de la figurine' }
   ];
 
-  protected readonly products: PlaceholderProduct[] = Array.from({ length: 40 }, (_, index) => ({
-    id: index + 1,
-    title: 'Titre',
-    description: 'Description'
-  }));
-
-  protected readonly filteredProducts = computed(() => {
-    const query = this.searchTerm().trim().toLocaleLowerCase();
-    const sortCriterion = this.sortCriterion();
-    const results = this.products.filter((product) => {
-      const matchesSearch =
-        !query || `${product.title} ${product.description}`.toLocaleLowerCase().includes(query);
-      const matchesFilters = this.filterCriteria.every(({ key }) => {
-        const selectedValue = this.selectedFilters()[key];
-        return !selectedValue || product[key] === selectedValue;
-      });
-      const matchesAvailability = !this.availableOnly() || product.available === true;
-      return matchesSearch && matchesFilters && matchesAvailability;
-    });
-
-    if (!sortCriterion) {
-      return results;
-    }
-
-    return results.sort((first, second) => {
-      const firstValue = first[sortCriterion];
-      const secondValue = second[sortCriterion];
-      if (firstValue === undefined) {
-        return secondValue === undefined ? 0 : 1;
-      }
-      if (secondValue === undefined) {
-        return -1;
-      }
-      if (typeof firstValue === 'number' && typeof secondValue === 'number') {
-        return firstValue - secondValue;
-      }
-      return String(firstValue).localeCompare(String(secondValue));
-    });
+  protected readonly products = rxResource<ProductListResponse, ProductListParams>({
+    params: () => {
+      const query = this.searchTerm().trim();
+      const filters = this.selectedFilters();
+      return {
+        q: query || undefined,
+        categoryId: filters.categoryId || undefined,
+        subtheme: filters.subtheme || undefined,
+        legoType: filters.legoType || undefined,
+        condition: filters.condition || undefined,
+        figureCondition: filters.figureCondition || undefined,
+        inStock: this.availableOnly() || (query ? true : undefined),
+        sort: this.sortCriterion(),
+        page: this.currentPage(),
+        limit: this.pageSize
+      };
+    },
+    stream: ({ params, abortSignal }) => this.productService.list(params, abortSignal)
   });
 
-  protected readonly totalPages = computed(() =>
-    Math.max(1, Math.ceil(this.filteredProducts().length / this.pageSize))
+  protected readonly productItems = computed(() =>
+    this.products.hasValue() ? this.products.value().data : []
   );
+  protected readonly totalPages = computed(() => {
+    if (!this.products.hasValue()) {
+      return 1;
+    }
 
+    const meta = this.products.value().meta;
+    return Math.max(1, Math.ceil(meta.total / meta.limit));
+  });
   protected readonly pageNumbers = computed(() =>
     Array.from({ length: this.totalPages() }, (_, index) => index + 1)
   );
-
-  protected readonly visibleProducts = computed(() => {
-    const start = (this.currentPage() - 1) * this.pageSize;
-    return this.filteredProducts().slice(start, start + this.pageSize);
-  });
 
   protected updateSearch(event: Event): void {
     const target = event.target;
@@ -131,7 +107,7 @@ export class CatalogueComponent {
   protected filterOptions(criterion: FilterCriterion): string[] {
     return Array.from(
       new Set(
-        this.products
+        this.productItems()
           .map((product) => product[criterion])
           .filter((value): value is string => typeof value === 'string' && value.length > 0)
       )
@@ -149,13 +125,9 @@ export class CatalogueComponent {
     }
   }
 
-  protected hasAvailabilityData(): boolean {
-    return this.products.some((product) => product.available !== undefined);
-  }
-
   protected updateAvailability(event: Event): void {
     const target = event.target;
-    if (target instanceof HTMLInputElement && this.hasAvailabilityData()) {
+    if (target instanceof HTMLInputElement) {
       this.availableOnly.set(target.checked);
       this.currentPage.set(1);
     }
@@ -165,21 +137,29 @@ export class CatalogueComponent {
     this.currentPage.set(Math.min(Math.max(page, 1), this.totalPages()));
   }
 
-  protected isFavorite(productId: number): boolean {
+  protected formatPrice(priceInCents: number, currency: string): string {
+    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency }).format(priceInCents / 100);
+  }
+
+  protected imageFor(product: Product): string {
+    return product.images?.[0] || this.placeholderImage;
+  }
+
+  protected isFavorite(productId: string): boolean {
     return this.favoriteIds().includes(productId);
   }
 
-  protected toggleFavorite(productId: number): void {
+  protected toggleFavorite(productId: string): void {
     this.favoriteIds.update((ids) =>
       ids.includes(productId) ? ids.filter((id) => id !== productId) : [...ids, productId]
     );
   }
 
-  protected isInCart(productId: number): boolean {
+  protected isInCart(productId: string): boolean {
     return this.cartIds().includes(productId);
   }
 
-  protected toggleCart(productId: number): void {
+  protected toggleCart(productId: string): void {
     this.cartIds.update((ids) =>
       ids.includes(productId) ? ids.filter((id) => id !== productId) : [...ids, productId]
     );
